@@ -2865,6 +2865,7 @@ public class MainController extends ViewPagerController<Void> implements Menu, M
         headerCell.getTopView().setTextFromToColorId(ColorId.headerLightText, ColorId.headerLightText, PropertyId.SUBTITLE_ALPHA);
 
         int headerHeight = getHeaderHeight();
+        int rowTopMargin = Views.getTopMargin(headerCellView);
         bottomBar = new FrameLayoutFix(context);
         bottomBar.addView(shadowView);
         LinearLayout bottomRow = new LinearLayout(context);
@@ -2874,10 +2875,10 @@ public class MainController extends ViewPagerController<Void> implements Menu, M
         LinearLayout quickButtons = createBottomQuickButtons(context, true);
         bottomRow.addView(quickButtons, new LinearLayout.LayoutParams(ViewGroup.LayoutParams.WRAP_CONTENT, headerHeight));
         bottomRow.addView(headerCellView, new LinearLayout.LayoutParams(0, headerHeight, 1f));
-        Views.setTopMargin(bottomRow, Views.getTopMargin(headerCellView));
-        Views.setTopMargin(headerCellView, 0);
-        bottomBar.addView(bottomRow, FrameLayoutFix.newParams(ViewGroup.LayoutParams.MATCH_PARENT, headerHeight));
-        pagerWrap.addView(bottomBar, FrameLayoutFix.newParams(ViewGroup.LayoutParams.MATCH_PARENT, headerHeight + Views.getTopMargin(bottomRow), Gravity.BOTTOM));
+        FrameLayoutFix.LayoutParams rowLp = FrameLayoutFix.newParams(ViewGroup.LayoutParams.MATCH_PARENT, headerHeight);
+        rowLp.topMargin = rowTopMargin;
+        bottomBar.addView(bottomRow, rowLp);
+        pagerWrap.addView(bottomBar, FrameLayoutFix.newParams(ViewGroup.LayoutParams.MATCH_PARENT, headerHeight + rowTopMargin, Gravity.BOTTOM));
 
         bottomBarSpace = new FillingSpace(context);
         bottomBarSpace.setThemedBackground(ColorId.headerLightBackground, this);
