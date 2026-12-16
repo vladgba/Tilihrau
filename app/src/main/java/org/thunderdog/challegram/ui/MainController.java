@@ -268,8 +268,6 @@ public class MainController extends ViewPagerController<Void> implements Menu, M
     composeWrap.setCallback(this);
     contentView.addView(composeWrap);
 
-    initBottomQuickBar(context, contentView);
-
     makeStartupChecks();
 
     if (shareIntent != null) {
@@ -1023,54 +1021,44 @@ public class MainController extends ViewPagerController<Void> implements Menu, M
       composeWrap.setPadding(composeWrap.getPaddingLeft(), composeWrap.getPaddingTop(), composeWrap.getPaddingRight(), paddingBottom);
       composeWrap.setClipToPadding(paddingBottom == 0);
     }
-    if (bottomQuickBar != null) {
-      int bottom = Screen.dp(16f) + (displayTabsAtBottom() ? getHeaderHeight() : 0) + extraBottomInsetWithoutIme;
-      Views.setBottomMargin(bottomQuickBar, bottom);
-    }
   }
 
-  private LinearLayout bottomQuickBar;
-
-  private void initBottomQuickBar (Context context, FrameLayoutFix root) {
-    bottomQuickBar = new LinearLayout(context);
-    bottomQuickBar.setOrientation(LinearLayout.HORIZONTAL);
-    bottomQuickBar.setGravity(Gravity.CENTER_VERTICAL);
-    int padH = Screen.dp(6f);
-    int padV = Screen.dp(4f);
-    bottomQuickBar.setPadding(padH, padV, padH, padV);
-
-    GradientDrawable bg = new GradientDrawable();
-    bg.setColor(Theme.fillingColor());
-    bg.setCornerRadius(Screen.dp(24f));
-    bg.setStroke(Screen.dp(1f), Theme.separatorColor());
-    bottomQuickBar.setBackground(bg);
-    bottomQuickBar.setElevation(Screen.dp(4f));
-
-    addBottomQuickButton(context, R.drawable.baseline_apps_24, v -> {
+  private LinearLayout createBottomQuickButtons (Context context, boolean integrated) {
+    LinearLayout bar = new LinearLayout(context);
+    bar.setOrientation(LinearLayout.HORIZONTAL);
+    bar.setGravity(Gravity.CENTER_VERTICAL);
+    if (integrated) {
+      bar.setPadding(Screen.dp(4f), 0, Screen.dp(4f), 0);
+    } else {
+      bar.setPadding(Screen.dp(6f), Screen.dp(4f), Screen.dp(6f), Screen.dp(4f));
+      GradientDrawable bg = new GradientDrawable();
+      bg.setColor(Theme.fillingColor());
+      bg.setCornerRadius(Screen.dp(24f));
+      bg.setStroke(Screen.dp(1f), Theme.separatorColor());
+      bar.setBackground(bg);
+      bar.setElevation(Screen.dp(4f));
+    }
+    int tintColor = integrated ? Theme.getColor(ColorId.headerLightText) : Theme.iconColor();
+    addBottomQuickButton(bar, context, R.drawable.baseline_apps_24, tintColor, v -> {
       if (context().getDrawer() != null && !context().getDrawer().isVisible()) {
         context().getDrawer().open();
       }
     });
-    addBottomQuickButton(context, R.drawable.baseline_search_24, v -> openSearchMode());
-    addBottomQuickButton(context, R.drawable.baseline_bullhorn_24, v ->
+    addBottomQuickButton(bar, context, R.drawable.baseline_search_24, tintColor, v -> openSearchMode());
+    addBottomQuickButton(bar, context, R.drawable.baseline_bullhorn_24, tintColor, v ->
       navigateTo(new AggregatorListController(context(), tdlib))
     );
-
-    int bottom = Screen.dp(16f) + (displayTabsAtBottom() ? getHeaderHeight() : 0) + extraBottomInsetWithoutIme;
-    FrameLayoutFix.LayoutParams lp = FrameLayoutFix.newParams(ViewGroup.LayoutParams.WRAP_CONTENT, ViewGroup.LayoutParams.WRAP_CONTENT, Gravity.BOTTOM | Gravity.LEFT);
-    lp.leftMargin = Screen.dp(16f);
-    lp.bottomMargin = bottom;
-    root.addView(bottomQuickBar, lp);
+    return bar;
   }
 
-  private void addBottomQuickButton (Context context, int iconRes, View.OnClickListener listener) {
+  private void addBottomQuickButton (LinearLayout bar, Context context, int iconRes, int tintColor, View.OnClickListener listener) {
     ImageView btn = new ImageView(context);
     int size = Screen.dp(40f);
     btn.setScaleType(ImageView.ScaleType.CENTER);
     btn.setImageResource(iconRes);
-    btn.setColorFilter(Theme.iconColor());
+    btn.setColorFilter(tintColor);
     btn.setOnClickListener(listener);
-    bottomQuickBar.addView(btn, new LinearLayout.LayoutParams(size, size));
+    bar.addView(btn, new LinearLayout.LayoutParams(size, size));
   }
 
   private void checkPagerMargins () {
@@ -2879,8 +2867,17 @@ public class MainController extends ViewPagerController<Void> implements Menu, M
         int headerHeight = getHeaderHeight();
         bottomBar = new FrameLayoutFix(context);
         bottomBar.addView(shadowView);
-        bottomBar.addView(headerCellView);
-        pagerWrap.addView(bottomBar, FrameLayoutFix.newParams(ViewGroup.LayoutParams.MATCH_PARENT, headerHeight + Views.getTopMargin(headerCellView), Gravity.BOTTOM));
+        LinearLayout bottomRow = new LinearLayout(context);
+        bottomRow.setOrientation(LinearLayout.HORIZONTAL);
+        bottomRow.setGravity(Gravity.CENTER_VERTICAL);
+        ViewSupport.setThemedBackground(bottomRow, ColorId.headerLightBackground, this);
+        LinearLayout quickButtons = createBottomQuickButtons(context, true);
+        bottomRow.addView(quickButtons, new LinearLayout.LayoutParams(ViewGroup.LayoutParams.WRAP_CONTENT, headerHeight));
+        bottomRow.addView(headerCellView, new LinearLayout.LayoutParams(0, headerHeight, 1f));
+        Views.setTopMargin(bottomRow, Views.getTopMargin(headerCellView));
+        Views.setTopMargin(headerCellView, 0);
+        bottomBar.addView(bottomRow, FrameLayoutFix.newParams(ViewGroup.LayoutParams.MATCH_PARENT, headerHeight));
+        pagerWrap.addView(bottomBar, FrameLayoutFix.newParams(ViewGroup.LayoutParams.MATCH_PARENT, headerHeight + Views.getTopMargin(bottomRow), Gravity.BOTTOM));
 
         bottomBarSpace = new FillingSpace(context);
         bottomBarSpace.setThemedBackground(ColorId.headerLightBackground, this);
@@ -2903,7 +2900,9 @@ public class MainController extends ViewPagerController<Void> implements Menu, M
         pagerWrap.removeView(bottomBar);
         pagerWrap.removeView(bottomBarSpace);
         bottomBarSpace.performDestroy();
-        bottomBar.removeView(headerCellView);
+        if (headerCellView.getParent() instanceof ViewGroup) {
+          ((ViewGroup) headerCellView.getParent()).removeView(headerCellView);
+        }
         bottomBar = null;
         bottomBarSpace = null;
         if (Config.CHAT_FOLDERS_HIDE_BOTTOM_BAR_ON_SCROLL) {
