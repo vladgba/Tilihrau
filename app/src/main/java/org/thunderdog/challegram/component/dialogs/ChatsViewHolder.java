@@ -37,6 +37,7 @@ import org.thunderdog.challegram.component.dialogs.ChatsAdapter.ViewType;
 import org.thunderdog.challegram.core.Lang;
 import org.thunderdog.challegram.data.TGChat;
 import org.thunderdog.challegram.navigation.ViewController;
+import org.thunderdog.challegram.support.RippleSupport;
 import org.thunderdog.challegram.telegram.Tdlib;
 import org.thunderdog.challegram.theme.ColorId;
 import org.thunderdog.challegram.theme.Theme;
@@ -120,12 +121,19 @@ public class ChatsViewHolder extends RecyclerView.ViewHolder {
     }
     itemView.setOnClickListener(v -> {
       if (folder.chatIds.isEmpty()) {
-        UI.showToast(R.string.AggregatorEmptyHint, Toast.LENGTH_SHORT);
+        new android.app.AlertDialog.Builder(parent.context(), Theme.dialogTheme())
+          .setTitle(folder.name)
+          .setMessage(R.string.AggregatorEmptyHint)
+          .setPositiveButton(R.string.OK, null)
+          .show();
         return;
       }
       org.drinkless.tdlib.TdApi.Chat firstChat = null;
       for (Long chId : folder.chatIds) {
-        firstChat = tdlib.chatSync(chId);
+        firstChat = tdlib.chat(chId);
+        if (firstChat == null) {
+          firstChat = tdlib.chatSync(chId);
+        }
         if (firstChat != null) {
           break;
         }
@@ -136,7 +144,7 @@ public class ChatsViewHolder extends RecyclerView.ViewHolder {
       }
       MessagesController c = new MessagesController(parent.context(), tdlib);
       c.setArguments(new MessagesController.Arguments(null, firstChat, null, null, null, MessagesManager.HIGHLIGHT_MODE_NONE, null).setAggregatorId(folder.id));
-      parent.navigateTo(c);
+      parent.context().navigation().navigateTo(c);
     });
     itemView.setOnLongClickListener(v -> {
       CharSequence[] options = new CharSequence[] {
@@ -235,6 +243,9 @@ public class ChatsViewHolder extends RecyclerView.ViewHolder {
         row.setGravity(Gravity.CENTER_VERTICAL);
         row.setPadding(Screen.dp(13f), Screen.dp(8f), Screen.dp(14f), Screen.dp(8f));
         row.setLayoutParams(new RecyclerView.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, Screen.dp(68f)));
+        row.setClickable(true);
+        row.setFocusable(true);
+        RippleSupport.setTransparentSelector(row);
 
         ImageView iconView = new ImageView(context);
         iconView.setId(android.R.id.icon);
