@@ -338,6 +338,12 @@ public class MessagesManager implements Client.ResultHandler, MessagesSearchMana
   }
 
   public void viewMessages (boolean byScroll) {
+    if (controller.isAggregator() && !byScroll) {
+      if (controller.getMessagesView() != null) {
+        controller.getMessagesView().post(() -> viewMessages(true));
+      }
+      return;
+    }
     if (!byScroll && messageViewer != null) {
       messageViewer.run();
     }
@@ -402,7 +408,9 @@ public class MessagesManager implements Client.ResultHandler, MessagesSearchMana
       View view = manager.findViewByPosition(viewIndex);
       TGMessage msg = view instanceof MessageProvider ? ((MessageProvider) view).getMessage() : null;
       if (msg != null && controller.isAggregator()) {
-        if (isFocused && aggregatorViewedKeys.add(msg.getChatId() + ":" + msg.getId())) {
+        TdApi.Chat ch = tdlib.chat(msg.getChatId());
+        if (isFocused && ch != null && ch.unreadCount > 0 && msg.getId() > ch.lastReadInboxMessageId &&
+            aggregatorViewedKeys.add(msg.getChatId() + ":" + msg.getId())) {
           tdlib.client().send(
             new TdApi.ViewMessages(msg.getChatId(), new long[] { msg.getId() }, new TdApi.MessageSourceChatHistory(), true),
             tdlib.silentHandler()

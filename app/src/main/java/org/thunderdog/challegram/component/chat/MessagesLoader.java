@@ -1104,6 +1104,7 @@ public class MessagesLoader implements Client.ResultHandler {
   }
 
   private final java.util.Map<Long, Long> aggregatorOldestIds = new java.util.HashMap<>();
+  private @Nullable MessageId aggregatorUnreadScrollId;
 
   private void loadAggregatorMessages (final boolean loadOlder, final Client.ResultHandler handler) {
     String aggId = manager.controller().getAggregatorId();
@@ -1114,16 +1115,29 @@ public class MessagesLoader implements Client.ResultHandler {
     }
     if (!loadOlder) {
       aggregatorOldestIds.clear();
+      aggregatorUnreadScrollId = null;
     }
     final java.util.concurrent.atomic.AtomicInteger remaining = new java.util.concurrent.atomic.AtomicInteger(channelIds.size());
     final java.util.List<TdApi.Message> collected = java.util.Collections.synchronizedList(new java.util.ArrayList<>());
     for (final Long chId : channelIds) {
-      long fromId = loadOlder && aggregatorOldestIds.containsKey(chId) ? aggregatorOldestIds.get(chId) : 0L;
-      tdlib.client().send(new TdApi.GetChatHistory(chId, fromId, 0, 20, false), object -> {
+      TdApi.Chat ch = tdlib.chat(chId);
+      final long fromId;
+      final int offset;
+      final int limit;
+      if (!loadOlder && ch != null && ch.unreadCount > 0 && ch.lastReadInboxMessageId != 0) {
+        fromId = ch.lastReadInboxMessageId;
+        offset = -15;
+        limit = 25;
+      } else {
+        fromId = loadOlder && aggregatorOldestIds.containsKey(chId) ? aggregatorOldestIds.get(chId) : 0L;
+        offset = 0;
+        limit = 20;
+      }
+      tdlib.client().send(new TdApi.GetChatHistory(chId, fromId, offset, limit, false), object -> {
         if (object.getConstructor() == TdApi.Messages.CONSTRUCTOR) {
           TdApi.Message[] msgs = ((TdApi.Messages) object).messages;
           if (msgs != null && msgs.length > 0) {
-            long minId = fromId == 0 ? Long.MAX_VALUE : fromId;
+            long minId = (loadOlder && fromId != 0) ? fromId : Long.MAX_VALUE;
             for (TdApi.Message m : msgs) {
               if (m.id < minId) {
                 minId = m.id;
@@ -1138,6 +1152,20 @@ public class MessagesLoader implements Client.ResultHandler {
             int cmp = Integer.compare(b.date, a.date);
             return cmp != 0 ? cmp : Long.compare(b.id, a.id);
           });
+          if (!loadOlder) {
+            for (int i = collected.size() - 1; i >= 0; i--) {
+              TdApi.Message m = collected.get(i);
+              TdApi.Chat c = tdlib.chat(m.chatId);
+              if (c != null && c.unreadCount > 0 && m.id > c.lastReadInboxMessageId) {
+                aggregatorUnreadScrollId = new MessageId(m.chatId, m.id);
+                break;
+              }
+            }
+            if (aggregatorUnreadScrollId != null) {
+              scrollMessageId = aggregatorUnreadScrollId;
+              highlightMode = MessagesManager.HIGHLIGHT_MODE_UNREAD;
+            }
+          }
           handler.onResult(new TdApi.Messages(collected.size(), collected.toArray(new TdApi.Message[0])));
         }
       });
@@ -1366,7 +1394,7 @@ public class MessagesLoader implements Client.ResultHandler {
 
     LongSparseArray<Integer> archiveStates = null;
     if (Config.KEEP_ARCHIVED_MESSAGES && messages.length > 0 && chat != null &&
-      specialMode == SPECIAL_MODE_NONE && messageThread == null && !hasSearchFilter()) {
+      specialMode == SPECIAL_MODE_NONE && messageThread == null && !hasSearchFilter() && !manager.controller().isAggregator()) {
       boolean bottom = loadingMode != MODE_MORE_TOP;
       LocalMessageArchive.MergedChunk merged = tdlib.localArchive().mergeHistory(messages[0].chatId, messages, bottom);
       messages = merged.messages;
