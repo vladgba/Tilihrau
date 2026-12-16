@@ -1163,7 +1163,7 @@ public class MessagesLoader implements Client.ResultHandler {
             }
             if (aggregatorUnreadScrollId != null) {
               scrollMessageId = aggregatorUnreadScrollId;
-              highlightMode = MessagesManager.HIGHLIGHT_MODE_UNREAD;
+              scrollHighlightMode = MessagesManager.HIGHLIGHT_MODE_UNREAD;
             }
           }
           handler.onResult(new TdApi.Messages(collected.size(), collected.toArray(new TdApi.Message[0])));
