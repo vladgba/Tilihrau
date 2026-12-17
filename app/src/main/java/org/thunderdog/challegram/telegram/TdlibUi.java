@@ -5670,7 +5670,7 @@ public class TdlibUi extends Handler {
   }
 
   private void showPinUnpinConfirm (ViewController<?> context, final TdApi.ChatList chatList, final long chatId, TdApi.MessageSource source, @Nullable Runnable after) {
-    boolean isPinned = tdlib.chatPinned(chatList, chatId);
+    boolean isPinned = tdlib.chatPinned(chatList, chatId) || Settings.instance().isLocallyPinned(tdlib.id(), chatList, chatId);
     context.showOptions(tdlib.chatTitle(chatId), new int[] {isPinned ? R.id.btn_unpinChat : R.id.btn_pinChat, R.id.btn_cancel}, new String[] {Lang.getString(isPinned ? R.string.UnpinFromTop : R.string.PinToTop), Lang.getString(R.string.Cancel)}, null, new int[] {isPinned ? R.drawable.deproko_baseline_pin_undo_24 : R.drawable.deproko_baseline_pin_24, R.drawable.baseline_cancel_24}, (itemView, id) -> {
       if (id == R.id.btn_unpinChat || id == R.id.btn_pinChat) {
         processChatAction(context, chatList, chatId, null, source, id, after);
@@ -6014,10 +6014,36 @@ public class TdlibUi extends Handler {
       showPinUnpinConfirm(context, chatList, chatId, source, after);
       return true;
     } else if (actionId == R.id.btn_unpinChat) {
-      tdlib.client().send(new TdApi.ToggleChatIsPinned(chatList, chatId, false), tdlib.okHandler(after));
+      boolean wasLocal = Settings.instance().isLocallyPinned(tdlib.id(), chatList, chatId);
+      if (wasLocal) {
+        Settings.instance().setLocallyPinned(tdlib.id(), chatList, chatId, false);
+        if (context instanceof ChatsController) {
+          ((ChatsController) context).refreshLocalPins();
+        }
+      }
+      if (tdlib.chatPinned(chatList, chatId)) {
+        tdlib.client().send(new TdApi.ToggleChatIsPinned(chatList, chatId, false), tdlib.okHandler(after));
+      } else if (after != null) {
+        after.run();
+      }
       return true;
     } else if (actionId == R.id.btn_pinChat) {
-      tdlib.client().send(new TdApi.ToggleChatIsPinned(chatList, chatId, true), tdlib.okHandler(after));
+      tdlib.client().send(new TdApi.ToggleChatIsPinned(chatList, chatId, true), object -> {
+        if (object.getConstructor() == TdApi.Error.CONSTRUCTOR) {
+          Settings.instance().setLocallyPinned(tdlib.id(), chatList, chatId, true);
+          tdlib.ui().post(() -> {
+            UI.showToast(R.string.PinnedLocally, Toast.LENGTH_SHORT);
+            if (context instanceof ChatsController) {
+              ((ChatsController) context).refreshLocalPins();
+            }
+            if (after != null) {
+              after.run();
+            }
+          });
+        } else if (after != null) {
+          tdlib.ui().post(after);
+        }
+      });
       return true;
     } else if (actionId == R.id.btn_archiveUnarchiveChat) {
       showArchiveUnarchiveChat(context, chatList, chatId, source, after);

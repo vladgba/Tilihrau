@@ -1272,8 +1272,14 @@ public class ChatsController extends TelegramViewController<ChatsController.Argu
     return getActionMode(chat -> tdlib.isSelfChat(chat.id), tdlib::chatAvailable);
   }
 
+  public void refreshLocalPins () {
+    if (adapter != null) {
+      adapter.sortWithLocalPins();
+    }
+  }
+
   private int canPinUnpinSelectedChats () {
-    return getActionMode(chat -> ChatPosition.isPinned(chat, chatList), null);
+    return getActionMode(chat -> ChatPosition.isPinned(chat, chatList) || Settings.instance().isLocallyPinned(tdlib.id(), chatList, chat.id), null);
   }
 
   private int canMuteUnmuteSelectedChats () {
@@ -1430,7 +1436,7 @@ public class ChatsController extends TelegramViewController<ChatsController.Argu
             cloudPinCount++;
         }
       }
-      if ((cloudPinCount + secretPinCount) == 1 && tdlib.chatPinned(chatList, lastChatId)) {
+      if ((cloudPinCount + secretPinCount) == 1 && (tdlib.chatPinned(chatList, lastChatId) || Settings.instance().isLocallyPinned(tdlib.id(), chatList, lastChatId))) {
         tdlib.ui().processChatAction(this, chatList(), selectedChats.keyAt(0), null, new TdApi.MessageSourceChatList(), R.id.btn_pinUnpinChat,
           this::onSelectionActionComplete);
         return;
@@ -1439,11 +1445,7 @@ public class ChatsController extends TelegramViewController<ChatsController.Argu
         boolean isUnpin = mode == ACTION_MODE_ALL_ENABLED;
         int maxPinnedCount = chatList().getConstructor() == TdApi.ChatListMain.CONSTRUCTOR ? tdlib.pinnedChatsMaxCount() : tdlib.pinnedArchivedChatsMaxCount();
         int pinnedCloudCount = adapter.getPinnedChatCount(false), pinnedSecretCount = adapter.getPinnedChatCount(true);
-        if (!isUnpin && (pinnedCloudCount + cloudPinCount > maxPinnedCount || pinnedSecretCount + secretPinCount > maxPinnedCount)) {
-          CharSequence message = chatList().getConstructor() == TdApi.ChatListMain.CONSTRUCTOR ? Lang.pluralBold(R.string.PinTooMuchWarn, maxPinnedCount) : Lang.plural(R.string.ErrorPinnedChatsLimit, maxPinnedCount);
-          context.tooltipManager().builder(view).controller(getParentOrSelf()).icon(R.drawable.baseline_error_24).show(tdlib, message);
-          return;
-        }
+        boolean useLocalPin = !isUnpin && (pinnedCloudCount + cloudPinCount > maxPinnedCount || pinnedSecretCount + secretPinCount > maxPinnedCount);
         showOptions((secretPinCount + cloudPinCount) == 1 ? tdlib.chatTitle(lastChatId) : Lang.pluralBold(isUnpin ? R.string.UnpinXChats : R.string.PinXChats, secretPinCount + cloudPinCount), new int[] {
           R.id.btn_pinUnpinChat,
           R.id.btn_cancel
@@ -1453,18 +1455,28 @@ public class ChatsController extends TelegramViewController<ChatsController.Argu
         }, null, new int[] {isUnpin ? R.drawable.deproko_baseline_pin_undo_24 : R.drawable.deproko_baseline_pin_24, R.drawable.baseline_cancel_24}, (v, optionId) -> {
           if (optionId == R.id.btn_pinUnpinChat) {
             if (isUnpin) {
-              int remainingCount = selectedChats.size();
+              int serverRemaining = 0;
               for (int i = 0; i < selectedChats.size(); i++) {
-                if (!ChatPosition.isPinned(selectedChats.valueAt(i), chatList)) {
-                  remainingCount--;
+                long chatId = selectedChats.keyAt(i);
+                Settings.instance().setLocallyPinned(tdlib.id(), chatList, chatId, false);
+                if (ChatPosition.isPinned(selectedChats.valueAt(i), chatList)) {
+                  serverRemaining++;
                 }
               }
-              AtomicInteger remaining = new AtomicInteger(remainingCount);
+              if (serverRemaining == 0) {
+                refreshLocalPins();
+                onSelectionActionComplete();
+                return true;
+              }
+              AtomicInteger remaining = new AtomicInteger(serverRemaining);
               Client.ResultHandler handler = object -> {
                 switch (object.getConstructor()) {
                   case TdApi.Ok.CONSTRUCTOR:
                     if (remaining.decrementAndGet() == 0) {
-                      tdlib.ui().post(this::onSelectionActionComplete);
+                      tdlib.ui().post(() -> {
+                        refreshLocalPins();
+                        onSelectionActionComplete();
+                      });
                     }
                     break;
                   case TdApi.Error.CONSTRUCTOR:
@@ -1478,6 +1490,16 @@ public class ChatsController extends TelegramViewController<ChatsController.Argu
                   tdlib.client().send(new TdApi.ToggleChatIsPinned(chatList, chatId, false), handler);
                 }
               }
+            } else if (useLocalPin) {
+              for (int i = 0; i < selectedChats.size(); i++) {
+                long chatId = selectedChats.keyAt(i);
+                if (!ChatPosition.isPinned(selectedChats.valueAt(i), chatList)) {
+                  Settings.instance().setLocallyPinned(tdlib.id(), chatList, chatId, true);
+                }
+              }
+              UI.showToast(R.string.PinnedLocally, Toast.LENGTH_SHORT);
+              refreshLocalPins();
+              onSelectionActionComplete();
             } else {
               List<Long> pinnedChats = tdlib.getPinnedChats(chatList);
               TdApi.Chat[] chats = ArrayUtils.asArray(selectedChats, new TdApi.Chat[selectedChats.size()]);

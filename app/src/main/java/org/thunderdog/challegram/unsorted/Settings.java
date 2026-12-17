@@ -3347,6 +3347,55 @@ public class Settings {
     return all.isEmpty() ? new java.util.LinkedHashSet<>() : all.get(0).chatIds;
   }
 
+  private static final String KEY_LOCAL_PINNED_PREFIX = "local_pinned_";
+
+  private static String localPinKey (int accountId, org.drinkless.tdlib.TdApi.ChatList chatList) {
+    String listKey = "main";
+    if (chatList != null) {
+      if (chatList.getConstructor() == org.drinkless.tdlib.TdApi.ChatListArchive.CONSTRUCTOR) {
+        listKey = "archive";
+      } else if (chatList.getConstructor() == org.drinkless.tdlib.TdApi.ChatListFolder.CONSTRUCTOR) {
+        listKey = "folder_" + ((org.drinkless.tdlib.TdApi.ChatListFolder) chatList).chatFolderId;
+      }
+    }
+    return KEY_LOCAL_PINNED_PREFIX + accountId + "_" + listKey;
+  }
+
+  public java.util.LinkedHashSet<Long> getLocalPinnedChatIds (int accountId, org.drinkless.tdlib.TdApi.ChatList chatList) {
+    java.util.LinkedHashSet<Long> result = new java.util.LinkedHashSet<>();
+    String raw = pmc().getString(localPinKey(accountId, chatList), "");
+    if (raw != null && !raw.isEmpty()) {
+      for (String part : raw.split(",")) {
+        if (!part.isEmpty()) {
+          try {
+            result.add(Long.parseLong(part));
+          } catch (NumberFormatException ignored) { }
+        }
+      }
+    }
+    return result;
+  }
+
+  public boolean isLocallyPinned (int accountId, org.drinkless.tdlib.TdApi.ChatList chatList, long chatId) {
+    return getLocalPinnedChatIds(accountId, chatList).contains(chatId);
+  }
+
+  public void setLocallyPinned (int accountId, org.drinkless.tdlib.TdApi.ChatList chatList, long chatId, boolean pinned) {
+    java.util.LinkedHashSet<Long> ids = getLocalPinnedChatIds(accountId, chatList);
+    boolean changed = pinned ? ids.add(chatId) : ids.remove(chatId);
+    if (!changed) {
+      return;
+    }
+    StringBuilder sb = new StringBuilder();
+    for (Long id : ids) {
+      if (sb.length() > 0) {
+        sb.append(',');
+      }
+      sb.append(id);
+    }
+    pmc().putString(localPinKey(accountId, chatList), sb.toString());
+  }
+
   public boolean useInAppBrowser () {
     return checkNegativeSetting(FLAG_OTHER_DISABLE_INAPP_BROWSER);
   }

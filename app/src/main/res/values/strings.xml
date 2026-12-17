@@ -644,6 +644,7 @@
   <string name="AggregatorChannelsCount">Channels: %1$s</string>
   <string name="NoAggregatorsYet">No aggregators yet. Tap below to create one.</string>
   <string name="ChatsGridMode">Grid view</string>
+  <string name="PinnedLocally">Pinned locally</string>
   <string name="CopyDisplayName">Copy display name</string>
   <string name="Search">Search</string>
   <string name="NoChats">You have no chats</string>

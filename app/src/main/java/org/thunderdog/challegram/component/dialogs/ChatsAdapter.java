@@ -39,6 +39,7 @@ import java.lang.annotation.Retention;
 import java.lang.annotation.RetentionPolicy;
 import java.util.ArrayList;
 import java.util.Arrays;
+import java.util.Collections;
 import java.util.Comparator;
 import java.util.HashSet;
 import java.util.List;
@@ -425,7 +426,35 @@ public class ChatsAdapter extends RecyclerView.Adapter<ChatsViewHolder> {
       if (firstAddedItem != null && lastChat != null && lastChat.isPinnedOrSpecial() != firstAddedItem.isPinnedOrSpecial()) {
         notifyItemChanged(positionStart - 1);
       }
+      if (!Settings.instance().getLocalPinnedChatIds(context.tdlib().id(), context.chatList()).isEmpty()) {
+        sortWithLocalPins();
+      }
     }
+  }
+
+  public void sortWithLocalPins () {
+    if (chats.size() <= 1) {
+      notifyDataSetChanged();
+      return;
+    }
+    int startIdx = hasArchive ? 1 : 0;
+    if (startIdx >= chats.size()) {
+      return;
+    }
+    List<TGChat> sortable = new ArrayList<>(chats.subList(startIdx, chats.size()));
+    Collections.sort(sortable, (a, b) -> {
+      boolean p1 = a.isPinned();
+      boolean p2 = b.isPinned();
+      if (p1 != p2) {
+        return p1 ? -1 : 1;
+      }
+      return comparator.compare(a, b);
+    });
+    for (int i = 0; i < sortable.size(); i++) {
+      chats.set(startIdx + i, sortable.get(i));
+    }
+    notifyDataSetChanged();
+    invalidateAttachedItemDecorations();
   }
 
   public int updateMessageInteractionInfo (long chatId, long messageId, @Nullable TdApi.MessageInteractionInfo interactionInfo) {
@@ -577,7 +606,7 @@ public class ChatsAdapter extends RecyclerView.Adapter<ChatsViewHolder> {
   public int getPinnedChatCount (boolean secret) {
     int count = 0;
     for (TGChat chat : chats) {
-      if (chat.isPinned()) {
+      if (chat.isServerPinned()) {
         if (secret == chat.isSecretChat())
           count++;
         continue;

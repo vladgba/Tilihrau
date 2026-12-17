@@ -576,14 +576,19 @@ public class TGChat implements TdlibStatusManager.HelperTarget, ContentPreview.R
     return ChatPosition.findPosition(chat, chatList);
   }
 
-  public boolean isPinned () {
+  public boolean isServerPinned () {
     TdApi.ChatPosition position = getPosition();
     return position != null && position.isPinned;
   }
 
+  public boolean isPinned () {
+    TdApi.ChatPosition position = getPosition();
+    return (position != null && position.isPinned) || Settings.instance().isLocallyPinned(tdlib.id(), chatList, getChatId());
+  }
+
   public boolean isPinnedOrSpecial () {
     TdApi.ChatPosition position = getPosition();
-    return position != null && (position.isPinned || position.source != null);
+    return (position != null && (position.isPinned || position.source != null)) || Settings.instance().isLocallyPinned(tdlib.id(), chatList, getChatId());
   }
 
   public TdApi.ChatSource getSource () {
