@@ -448,7 +448,7 @@ public class ChatsAdapter extends RecyclerView.Adapter<ChatsViewHolder> {
       if (p1 != p2) {
         return p1 ? -1 : 1;
       }
-      return comparator.compare(a, b);
+      return CHAT_COMPARATOR.compare(a, b);
     });
     for (int i = 0; i < sortable.size(); i++) {
       chats.set(startIdx + i, sortable.get(i));
